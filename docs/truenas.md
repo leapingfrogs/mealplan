@@ -245,6 +245,25 @@ if `ix-mealplan-app-1` is missing:
 docker network inspect ix-nginx-proxy-manager_default --format '{{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}}'
 ```
 
+A recreated network can also come back on a **different subnet** (it has
+moved from `172.16.8.0/24` to `172.16.4.0/24`, with the IPv6 range moving
+too). NPM's address then falls outside `TRUSTED_PROXIES`, so the app ignores
+its `X-Forwarded-Proto`, sees plain HTTP and redirects to HTTPS on every
+request: the browser reports a **redirect loop** ("too many redirects",
+"cannot follow more than 20 redirections"). Compare the network's subnets
+with the app's setting:
+
+```sh
+docker network inspect ix-nginx-proxy-manager_default --format '{{range .IPAM.Config}}{{.Subnet}} {{end}}'
+sudo grep TRUSTED_PROXIES /mnt/<pool>/apps/mealplan/.env
+```
+
+If they differ, set `TRUSTED_PROXIES` to the network's subnets (IPv4 and IPv6,
+comma-separated, e.g. `TRUSTED_PROXIES=172.16.4.0/24,fdd0:0:0:4::/64`) and
+Stop/Start the mealplan app: it reads the value at boot. `curl -sI
+https://<PHX_HOST>/` should then answer `200` or a redirect to the login page,
+not a `301` to the same URL.
+
 NPM's startup runs a recursive `chown` over its bundled certbot, which can take
 15 minutes or more on ZFS-backed app storage. Setting the environment variable
 `SKIP_CERTBOT_OWNERSHIP=true` on the NPM app (Edit → environment variables)
